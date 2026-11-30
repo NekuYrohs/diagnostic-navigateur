@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Diagnostic du navigateur</title>
+<style>
+html,body{margin:0;background:#0f1218;color:#eef1f6;font:18px/1.45 system-ui,Arial,sans-serif}
+.w{padding:2rem 4vw 3rem}
+h1{margin:0 0 .3rem;font-size:1.8rem}
+h2{margin:1.6rem 0 .5rem;font-size:1.15rem;color:#7cc4ff}
+p{margin:.2rem 0;color:#aab3c2}
+table{border-collapse:collapse;width:100%}
+td{padding:.3rem .6rem;border-bottom:1px solid #232a36;vertical-align:top;word-break:break-word}
+td:first-child{width:36%;color:#aab3c2}
+.ok{color:#5ee08a}.no{color:#ff7a7a}.na{color:#ffd166}
+button{font:inherit;color:#fff;background:#2b6cff;border:3px solid transparent;border-radius:.8rem;padding:.7rem 1.6rem;margin:.8rem .8rem 0 0}
+button:focus{outline:none;border-color:#fff}
+textarea{width:100%;height:14rem;margin-top:1rem;background:#161b24;color:#eef1f6;border:1px solid #2c3544;border-radius:.6rem;font:14px/1.4 monospace;box-sizing:border-box}
+.v{background:#161b24;border-radius:.8rem;padding:1rem 1.2rem;margin-top:1rem}
+</style>
+</head>
+<body>
+<div class="w">
+<h1>Diagnostic du navigateur</h1>
+<p>Cette page lit uniquement les informations de ton navigateur. Rien n'est envoyé nulle part.</p>
+<button id="copy" autofocus>Copier le rapport</button><button id="rerun">Relancer</button>
+<span id="msg"></span>
+<div id="out"></div>
+<div class="v" id="verdict"></div>
+<textarea id="txt" readonly></textarea>
+</div>
+<script>
+(function(){
+var rows=[],sec='';
+function S(t){sec=t;rows.push({s:t})}
+function R(k,v,st){rows.push({k:k,v:String(v),st:st||''})}
+function yn(b){return b?'oui':'non'}
+function has(f){try{return !!f()}catch(e){return false}}
+function render(){
+  var h='',t='';
+  rows.forEach(function(r){
+    if(r.s){h+=(h?'</table>':'')+'<h2>'+r.s+'</h2><table>';t+='\n== '+r.s+' ==\n';return}
+    var c=r.st==='ok'?'ok':r.st==='no'?'no':r.st==='na'?'na':'';
+    h+='<tr><td>'+r.k.replace(/</g,'&lt;')+'</td><td class="'+c+'">'+r.v.replace(/</g,'&lt;')+'</td></tr>';
+    t+=r.k+' : '+r.v+'\n';
+  });
+  document.getElementById('out').innerHTML=h+'</table>';
+  document.getElementById('txt').value=t;
+}
+function run(){
+  rows=[];
+  var n=navigator,ua=n.userAgent||'';
+  S('Identité');
+  R('User-Agent',ua);
+  var m=/(?:Chrome|Chromium)\/([\d.]+)/.exec(ua);
+  R('Moteur Chromium',m?m[1]:'non détecté',m?'ok':'na');
+  R('Plateforme',n.platform||'?');
+  R('Langue',n.language+' ('+(n.languages||[]).join(', ')+')');
+  R('Fournisseur',n.vendor||'?');
+  R('Mots-clés TV dans le UA',/vidaa|smart-?tv|hbbtv|tizen|webos|netcast|hisense|opera tv/i.test(ua)?'oui : '+(/vidaa|smart-?tv|hbbtv|tizen|webos|netcast|hisense|opera tv/i.exec(ua)||[''])[0]:'non',/vidaa|smart-?tv|hbbtv|tizen|webos|hisense/i.test(ua)?'na':'');
+  S('Écran');
+  R('Écran',screen.width+' × '+screen.height);
+  R('Fenêtre',innerWidth+' × '+innerHeight);
+  R('Ratio de pixels',window.devicePixelRatio);
+  R('Tactile',yn(('ontouchstart' in window)||n.maxTouchPoints>0));
+  S('Extensions : ce que la page peut voir');
+  var c=window.chrome;
+  R('Objet chrome',typeof c,typeof c==='object'?'ok':'na');
+  R('chrome.runtime',has(function(){return c.runtime})?'présent':'absent',has(function(){return c.runtime})?'ok':'na');
+  R('chrome.webstore / chrome.app',has(function(){return c.webstore||c.app})?'présent':'absent');
+  R('browser.runtime (Firefox)',has(function(){return window.browser&&browser.runtime})?'présent':'absent');
+  R('Service Worker',yn('serviceWorker' in n),'serviceWorker' in n?'ok':'no');
+  R('Page en contexte sécurisé (https)',yn(window.isSecureContext),window.isSecureContext?'ok':'no');
+  S('Vidéo et streaming');
+  R('MediaSource (MSE)',yn(window.MediaSource||window.WebKitMediaSource),(window.MediaSource||window.WebKitMediaSource)?'ok':'no');
+  var v=document.createElement('video');
+  R('HLS natif',v.canPlayType('application/vnd.apple.mpegurl')||'non');
+  var MS=window.MediaSource;
+  [['H.264','video/mp4; codecs="avc1.640028"'],['H.265','video/mp4; codecs="hvc1.1.6.L93.B0"'],['VP9','video/webm; codecs="vp9"'],['AV1','video/mp4; codecs="av01.0.05M.08"'],['AAC','audio/mp4; codecs="mp4a.40.2"'],['AC-3','audio/mp4; codecs="ac-3"'],['E-AC-3','audio/mp4; codecs="ec-3"'],['Opus','audio/webm; codecs="opus"']].forEach(function(x){
+    var ok=MS&&MS.isTypeSupported&&MS.isTypeSupported(x[1]);R('Codec '+x[0],yn(ok),ok?'ok':'no');
+  });
+  R('EME (lecture protégée)',yn(n.requestMediaKeySystemAccess),n.requestMediaKeySystemAccess?'ok':'no');
+  S('Fonctions web');
+  R('fetch',yn(window.fetch),window.fetch?'ok':'no');
+  R('Promise',yn(window.Promise),window.Promise?'ok':'no');
+  R('DecompressionStream (.gz)',yn(window.DecompressionStream),window.DecompressionStream?'ok':'no');
+  R('Plein écran',yn(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen),(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen)?'ok':'no');
+  R('Presse-papiers (écriture)',yn(n.clipboard&&n.clipboard.writeText),(n.clipboard&&n.clipboard.writeText)?'ok':'na');
+  R('localStorage',has(function(){localStorage.setItem('_t','1');localStorage.removeItem('_t');return true})?'oui':'non',has(function(){localStorage.setItem('_t','1');localStorage.removeItem('_t');return true})?'ok':'no');
+  R('WebAssembly',yn(window.WebAssembly),window.WebAssembly?'ok':'no');
+  R('Optional chaining (?.)',has(function(){return new Function('var a=null;return a?.b')()===undefined})?'oui':'non');
+  R('Manifeste web / installation PWA',yn('onbeforeinstallprompt' in window));
+  render();
+  S('Réseau');
+  rows.push({k:'Test CORS (raw.githubusercontent.com)',v:'en cours…',st:'na',id:'cors'});
+  R('En ligne',yn(n.onLine));
+  render();
+  if(window.fetch){fetch('https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/SamsungTVPlus/fr.xml',{method:'HEAD'}).then(function(r){setRes('cors','accessible (code '+r.status+')','ok')}).catch(function(e){setRes('cors','bloqué ou injoignable','no')})}
+  if(n.requestMediaKeySystemAccess){
+    var cfg=[{initDataTypes:['cenc'],videoCapabilities:[{contentType:'video/mp4; codecs="avc1.42E01E"'}]}];
+    ['com.widevine.alpha','com.microsoft.playready'].forEach(function(ks){
+      rows.push({k:'DRM '+ks,v:'en cours…',st:'na',id:ks});
+      n.requestMediaKeySystemAccess(ks,cfg).then(function(){setRes(ks,'pris en charge','ok')},function(){setRes(ks,'non pris en charge','no')});
+    });
+    render();
+  }
+  verdict();
+}
+function setRes(id,v,st){rows.forEach(function(r){if(r.id===id){r.v=v;r.st=st}});render();verdict()}
+function verdict(){
+  var ua=navigator.userAgent||'',tv=/vidaa|smart-?tv|hbbtv|tizen|webos|hisense|opera tv/i.test(ua);
+  var hasRt=has(function(){return window.chrome&&chrome.runtime}),mobile=/Android|iPhone|iPad/i.test(ua);
+  var t='<b>Lecture du résultat</b><br>';
+  if(tv)t+='Ce navigateur se présente comme un navigateur de TV. Les navigateurs de TV n\'ont en général pas de gestion d\'extensions : il n\'y a pas de menu pour en installer, donc une extension ne pourrait pas être déployée ici.';
+  else if(mobile)t+='Navigateur mobile : Chrome mobile n\'installe pas d\'extensions. Certains navigateurs Android (Kiwi, Firefox) le permettent.';
+  else t+='Ce navigateur ressemble à un navigateur de bureau (Chrome, Brave, Edge…), où les extensions sont possibles via le menu Extensions.';
+  t+='<br><br>Une page web ne voit pas les extensions installées et ne peut pas en installer : la seule vraie vérification est de chercher un menu « Extensions » dans le navigateur lui-même. Si ce menu n\'existe pas, ça ne se déploiera pas. L\'objet chrome.runtime n\'apparaît d\'ailleurs que pour une page d\'extension, pas pour un site normal'+(hasRt?' (ici il est présent : tu es peut-être dans une page d\'extension).':'.');
+  document.getElementById('verdict').innerHTML=t;
+}
+function copy(){
+  var ta=document.getElementById('txt'),msg=document.getElementById('msg');
+  function done(ok){msg.textContent=ok?' Copié !':' Copie impossible : sélectionne le texte en bas et copie-le à la main.'}
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(ta.value).then(function(){done(true)},function(){fallback()})}else fallback();
+  function fallback(){try{ta.focus();ta.select();done(document.execCommand('copy'))}catch(e){done(false)}}
+}
+document.getElementById('copy').onclick=copy;
+document.getElementById('rerun').onclick=run;
+run();
+})();
+</script>
+</body>
+</html>
